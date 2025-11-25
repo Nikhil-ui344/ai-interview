@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # AI Voice Interview Backend
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-interview-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONPATH=/app
+      - TEMP_DIR=/tmp/audio
+    volumes:
+      - ./backend:/app
+      - /tmp/audio:/tmp/audio
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - ai-interview-network
+
+  # React Frontend (for development)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: ai-interview-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_BACKEND_URL=http://localhost:8000
+      - CHOKIDAR_USEPOLLING=true
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - ai-interview-network
+    stdin_open: true
+    tty: true
+
+networks:
+  ai-interview-network:
+    driver: bridge
+
+# For production deployment, add:
+# - nginx reverse proxy
+# - SSL certificates
+# - environment-specific configurations
+# - database connections (if needed)
+# - monitoring and logging services
