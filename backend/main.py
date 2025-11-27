@@ -12,10 +12,15 @@ from pathlib import Path
 from typing import Dict, Any
 from contextlib import asynccontextmanager
 
+# Load environment variables from .env file
+from dotenv import load_dotenv
+load_dotenv()
+
 import whisper
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 # Configure logging
@@ -37,9 +42,16 @@ async def lifespan(app: FastAPI):
         logger.info("Loading Whisper model 'small'...")
         whisper_model = whisper.load_model("small")
         logger.info("Whisper model loaded successfully")
+        
+        # Initialize Firebase/Firestore
+        logger.info("Initializing Firebase...")
+        from app.services.firestore import initialize_firestore
+        initialize_firestore()
+        logger.info("Firebase initialized successfully")
+        
     except Exception as e:
-        logger.error(f"Failed to load Whisper model: {e}")
-        raise RuntimeError(f"Could not load Whisper model: {e}")
+        logger.error(f"Failed to initialize application: {e}")
+        raise RuntimeError(f"Application initialization failed: {e}")
     
     yield
     
@@ -49,8 +61,8 @@ async def lifespan(app: FastAPI):
 # Initialize FastAPI app
 app = FastAPI(
     title="AI Voice Interview Backend",
-    description="Speech-to-text API using OpenAI Whisper",
-    version="1.0.0",
+    description="Speech-to-text API using OpenAI Whisper + AI Interview Engine",
+    version="2.0.0",
     lifespan=lifespan
 )
 
@@ -63,10 +75,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Include interview router
+from app.interview_router import router as interview_router, tts_router
+app.include_router(interview_router)
+app.include_router(tts_router)
+
+# Mount static files directory for TTS audio
+static_dir = Path("static")
+static_dir.mkdir(exist_ok=True)
+(static_dir / "audio").mkdir(exist_ok=True)
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
 # Supported audio formats
 SUPPORTED_FORMATS = {
-    "audio/webm", "audio/wav", "audio/mpeg", "audio/mp3",
-    "audio/mp4", "audio/x-wav", "audio/wave"
+    "audio/webm", "audio/webm;codecs=opus", "audio/wav", "audio/mpeg", "audio/mp3",
+    "audio/mp4", "audio/x-wav", "audio/wave", "application/octet-stream"
 }
 
 # Maximum file size (15MB)
@@ -157,6 +180,11 @@ async def speech_to_text(file: UploadFile = File(...)) -> Dict[str, Any]:
             language='en',  # Can be auto-detected by removing this
             fp16=False,  # Set to True if using GPU
             temperature=0.0,  # For more deterministic results
+            word_timestamps=True,  # Enable word-level timestamps
+            condition_on_previous_text=True,  # Better context understanding
+            no_speech_threshold=0.3,  # Lower threshold to catch more speech
+            logprob_threshold=-0.5,  # Capture more uncertain words (fillers)
+            compression_ratio_threshold=1.8,  # Less aggressive filtering
         )
         
         transcribe_end = time.time()
@@ -165,6 +193,14 @@ async def speech_to_text(file: UploadFile = File(...)) -> Dict[str, Any]:
         # Extract results
         transcript = result["text"].strip()
         detected_language = result.get("language", "en")
+        
+        # Validate transcript
+        if not transcript or len(transcript) == 0:
+            logger.warning(f"[{request_id}] Empty transcript detected. Audio may contain no speech.")
+            raise HTTPException(
+                status_code=400,
+                detail="No speech detected in audio. Please ensure you are speaking clearly into the microphone."
+            )
         
         # Calculate duration from segments
         segments = result.get("segments", [])

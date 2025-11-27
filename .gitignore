@@ -54,9 +54,16 @@ Thumbs.db
 .env.local
 .env.*.local
 
+# Firebase credentials
+firebase-key.json
+*-firebase-adminsdk-*.json
+
 # Logs
 *.log
 logs/
+
+# Generated TTS audio files
+backend/static/audio/
 
 # Whisper cache
 ~/.cache/whisper/

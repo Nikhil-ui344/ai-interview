@@ -4,22 +4,29 @@
 # Core FastAPI dependencies
 fastapi==0.104.1
 uvicorn[standard]==0.24.0
+pydantic==2.5.0
 
 # OpenAI Whisper for speech-to-text
 openai-whisper==20231117
+
+# Firebase Admin SDK for Firestore
+firebase-admin==6.3.0
+google-cloud-firestore==2.14.0
+
+# LLM Integration
+requests==2.31.0
 
 # File handling and validation
 python-multipart==0.0.6
 aiofiles==23.2.0
 
 # Additional dependencies for Whisper
-torch==2.1.1
-torchaudio==2.1.1
+torch==2.1.1+cu118
+torchaudio==2.1.1+cu118
 numpy==1.24.4
 
 # For better logging and monitoring
 python-json-logger==2.0.7
 
-# Optional: for GPU acceleration (uncomment if using CUDA)
-# torch==2.1.1+cu118 --index-url https://download.pytorch.org/whl/cu118
-# torchaudio==2.1.1+cu118 --index-url https://download.pytorch.org/whl/cu118
+# Environment variable management
+python-dotenv==1.0.0
